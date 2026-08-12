@@ -1,0 +1,31 @@
+### Build outputs ###
+target/
+!**/src/main/**/target/
+!**/src/test/**/target/
+
+### Redundant source archives ###
+*.zip
+
+### IDE ###
+.vscode/
+.idea/
+*.iws
+*.iml
+*.ipr
+.classpath
+.project
+.settings/
+.apt_generated
+.factorypath
+.springBeans
+.sts4-cache
+
+### OS ###
+.DS_Store
+
+### Logs ###
+*.log
+
+### Local env files (never commit secrets) ###
+.env
+*.env.local

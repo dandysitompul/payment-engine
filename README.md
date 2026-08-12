@@ -1,0 +1,139 @@
+# Payment Engine
+
+A microservices-based payment processing engine built to explore secure-by-design
+patterns for financial systems: service-to-service authentication, dependency and
+static-analysis scanning, and cryptographic message signing backed by a cloud KMS.
+
+This is a portfolio/learning project. Business logic (balances, transfers, settlement)
+is intentionally simplified — the focus is the security and platform engineering
+around it.
+
+## Architecture
+
+Three independently deployable Spring Boot services, each owning a distinct step
+in a funds-transfer flow:
+
+| Service | Port | Responsibility |
+|---|---|---|
+| `account-enquiry-service` | 8080 | Account balances, debit/credit operations |
+| `clearing-service` | 8081 | Orchestrates a transfer: debit → credit → settlement |
+| `settlement-service` | 8082 | Records settled transfers in an append-only ledger |
+
+```
+Client
+  │  POST /transfer
+  ▼
+clearing-service ──(JWT + RS256 signature)──▶ account-enquiry-service  (debit)
+      │           ──(JWT + RS256 signature)──▶ account-enquiry-service  (credit)
+      └───────────(JWT)───────────────────────▶ settlement-service      (record)
+```
+
+## Security
+
+### 1. Authentication & authorization — JWT + RBAC
+Every inter-service call carries a short-lived (5 min) HS256 JWT with a `role`
+claim. `account-enquiry-service` enforces that only callers presenting the
+`clearing-service` role may debit or credit an account. The signing secret is
+injected via the `JWT_SECRET` environment variable — never hardcoded.
+
+### 2. Secrets management
+All credentials (JWT secret, service URLs) are supplied through environment
+variables / Spring config, not committed to source.
+
+### 3. Software Composition Analysis (SCA) — Trivy
+All three services are scanned with [Trivy](https://trivy.dev) against their
+Maven dependency tree. An initial scan flagged 4 MEDIUM vulnerabilities in
+`jackson-databind` (both the legacy `com.fasterxml.jackson.core` and the newer
+`tools.jackson.core` coordinates). Fixed via `<dependencyManagement>` version
+overrides (`2.18.9` / `3.2.1` respectively). Current state: **0 vulnerabilities**
+across all three services.
+
+### 4. Static Application Security Testing (SAST) — SpotBugs + FindSecBugs
+`account-enquiry-service` is scanned with SpotBugs plus the
+[FindSecBugs](https://find-sec-bugs.github.io/) security rule pack as a
+proof of concept. Findings fixed:
+
+- **High** — `DM_DEFAULT_ENCODING`: JWT signing key bytes were derived via
+  `String.getBytes()` without an explicit charset. Fixed to use
+  `StandardCharsets.UTF_8` explicitly.
+- **Medium** — `CT_CONSTRUCTOR_THROW`: constructor could throw, leaving the
+  object exposed to finalizer-based attacks. Fixed by making the class `final`.
+- **Low** — `REC_CATCH_EXCEPTION`: overly broad `catch (Exception e)` around
+  JWT validation. Narrowed to `JwtException | IllegalArgumentException`.
+- 3 informational `SPRING_ENDPOINT` findings suppressed via an exclude filter
+  (they flag standard `@RestController` classes, not actual bugs).
+
+Result: 0 findings, clean `spotbugs:check` build. Rolling this out to
+`clearing-service` and `settlement-service` is tracked as future work (see
+Roadmap).
+
+### 5. Message signing — RSA via Azure Key Vault
+Beyond JWT (which proves *who* is calling), fund-moving requests are also
+signed end-to-end for message integrity:
+
+- A 2048-bit RSA key (`payment-engine-signing-key`) is generated and held in
+  **Azure Key Vault**. The private key material never leaves the vault.
+- `clearing-service` computes a SHA-256 digest of the canonical payload
+  (`accountId:amount`) and asks Key Vault to sign it (RS256), attaching the
+  result as an `X-Signature` header.
+- `account-enquiry-service` independently asks Key Vault to verify that
+  signature before processing a debit or credit.
+- Authentication to Key Vault uses `DefaultAzureCredential` (Azure CLI login
+  for local development; a managed identity would replace this in a real
+  deployment).
+
+This means a request must satisfy **two independent checks** — a valid JWT
+*and* a valid cryptographic signature — before any balance changes.
+
+## Infrastructure
+
+Provisioned on Azure (resource group `rg-minifast`, region Southeast Asia):
+Azure Container Registry, Azure Key Vault (`kv-minifast20288`, now actively
+used for the RSA signing key above), and a Container Apps environment
+(`env-minifast`) — reserved for the eventual cloud deployment described in
+the roadmap below.
+
+## Tech stack
+
+Java 17, Spring Boot 4.1, `io.jsonwebtoken` (JJWT) for JWT, Azure SDK for Java
+(`azure-identity`, `azure-security-keyvault-keys`), Maven, Trivy, SpotBugs +
+FindSecBugs.
+
+## Running locally
+
+Each service needs `JWT_SECRET` set, and `clearing-service` /
+`account-enquiry-service` additionally need an authenticated `az login`
+session (for Key Vault access via `DefaultAzureCredential`).
+
+```bash
+export JWT_SECRET=<shared-secret>
+
+# terminal 1
+cd account-enquiry-service && ./mvnw spring-boot:run
+
+# terminal 2
+cd clearing-service && ./mvnw spring-boot:run
+
+# terminal 3
+cd settlement-service && ./mvnw spring-boot:run
+```
+
+Then trigger a transfer:
+
+```bash
+curl -X POST "http://localhost:8081/transfer?fromAccount=A001&toAccount=A002&amount=50000"
+```
+
+## Roadmap
+
+- [ ] Roll out SAST (SpotBugs + FindSecBugs) to `clearing-service` and `settlement-service`
+- [ ] Observability: Spring Boot Actuator + Prometheus + Grafana
+- [ ] Deploy to Azure Container Apps using the provisioned infrastructure
+- [ ] Custom domain
+
+## Disclaimer
+
+This project is for portfolio and learning purposes. It is not affiliated
+with, and does not reproduce, any specific national payment scheme. Sample
+credentials referenced during development are illustrative only and are not
+used in any deployed environment.
