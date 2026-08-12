@@ -133,7 +133,7 @@ curl -X POST "http://localhost:8081/transfer?fromAccount=A001&toAccount=A002&amo
 
 ## Disclaimer
 
-This project is for portfolio and learning purposes. It is not affiliated
-with, and does not reproduce, any specific national payment scheme. Sample
-credentials referenced during development are illustrative only and are not
-used in any deployed environment.
+This is a personal portfolio project built for learning purposes — it isn't
+tied to, or a copy of, any real-world payment scheme. Any credentials shown
+during development are just placeholders and were never used in a live
+environment.
