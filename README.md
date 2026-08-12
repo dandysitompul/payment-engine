@@ -1,8 +1,10 @@
 # Payment Engine
 
-A microservices-based payment processing engine built to explore secure-by-design
-patterns for financial systems: service-to-service authentication, dependency and
-static-analysis scanning, and cryptographic message signing backed by a cloud KMS.
+I've always been curious how payment systems actually work under the hood, so
+I built this as a way to dig in hands-on — a microservices-based payment
+processing engine to explore secure-by-design patterns for financial systems:
+service-to-service authentication, dependency and static-analysis scanning,
+and cryptographic message signing backed by a cloud KMS.
 
 This is a portfolio/learning project. Business logic (balances, transfers, settlement)
 is intentionally simplified — the focus is the security and platform engineering
