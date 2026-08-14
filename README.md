@@ -90,10 +90,9 @@ This means a request must satisfy **two independent checks** — a valid JWT
 ## Infrastructure
 
 Provisioned on Azure (resource group `rg-minifast`, region Southeast Asia):
-Azure Container Registry, Azure Key Vault (`kv-minifast20288`, now actively
-used for the RSA signing key above), and a Container Apps environment
-(`env-minifast`) — reserved for the eventual cloud deployment described in
-the roadmap below.
+Azure Container Registry, an Azure Key Vault (now actively used for the RSA
+signing key above), and a Container Apps environment (`env-minifast`) —
+reserved for the eventual cloud deployment described in the roadmap below.
 
 ## Tech stack
 
@@ -104,11 +103,13 @@ FindSecBugs.
 ## Running locally
 
 Each service needs `JWT_SECRET` set, and `clearing-service` /
-`account-enquiry-service` additionally need an authenticated `az login`
+`account-enquiry-service` additionally need `KEYVAULT_SIGNING_KEY_ID` set
+(the full Key Vault key identifier URL) plus an authenticated `az login`
 session (for Key Vault access via `DefaultAzureCredential`).
 
 ```bash
 export JWT_SECRET=<shared-secret>
+export KEYVAULT_SIGNING_KEY_ID=<your-key-vault-key-identifier-url>
 
 # terminal 1
 cd account-enquiry-service && ./mvnw spring-boot:run
@@ -126,10 +127,29 @@ Then trigger a transfer:
 curl -X POST "http://localhost:8081/transfer?fromAccount=A001&toAccount=A002&amount=50000"
 ```
 
+## Observability
+
+Each service exposes Micrometer/Prometheus metrics via Spring Boot Actuator at
+`/actuator/prometheus`. A local Prometheus + Grafana stack is provided under
+`monitoring/`:
+
+```bash
+cd monitoring
+docker compose up -d
+```
+
+- Prometheus: http://localhost:9090 (scrapes all three services every 5s via
+  `host.docker.internal`)
+- Grafana: http://localhost:3000 (login `admin` / `admin`) — a "Payment Engine
+  — Overview" dashboard is auto-provisioned with request rate, p95 latency,
+  JVM heap usage, and 5xx error rate per service.
+
+The three Spring Boot services must already be running locally (see above)
+for Prometheus to have anything to scrape.
+
 ## Roadmap
 
 - [ ] Roll out SAST (SpotBugs + FindSecBugs) to `clearing-service` and `settlement-service`
-- [ ] Observability: Spring Boot Actuator + Prometheus + Grafana
 - [ ] Deploy to Azure Container Apps using the provisioned infrastructure
 - [ ] Custom domain
 
