@@ -123,6 +123,23 @@ variable (`KEYVAULT_SIGNING_KEY_ID`), and the git history was rewritten
 (orphan branch + force-push) to remove the exposed value from prior commits
 rather than just fixing it going forward.
 
+## Known limitations
+
+Controls that a production payment platform would need but this project
+doesn't implement, listed openly rather than glossed over:
+
+- **API Gateway** — not present; `clearing-service` is directly the public
+  entry point instead of sitting behind a dedicated gateway layer.
+- **mTLS** — inter-service calls are authenticated via JWT + RSA signature,
+  but the transport itself is not mutual TLS.
+- **HSM** — the RSA signing key lives in Azure Key Vault as a
+  software-protected key, not an HSM-backed one.
+- **Fraud detection (FDS)** — there's no anomaly or pattern detection on
+  transaction behavior.
+- **Docker/Kubernetes hardening** — images run as a non-root user, but there's
+  no runtime image scanning, network policies, or pod security standards
+  (the project also doesn't run on Kubernetes).
+
 ## Infrastructure & deployment
 
 Deployed on Azure (resource group `rg-minifast`, region Southeast Asia) using
