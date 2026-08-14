@@ -87,12 +87,26 @@ signed end-to-end for message integrity:
 This means a request must satisfy **two independent checks** — a valid JWT
 *and* a valid cryptographic signature — before any balance changes.
 
-## Infrastructure
+## Infrastructure & deployment
 
-Provisioned on Azure (resource group `rg-minifast`, region Southeast Asia):
-Azure Container Registry, an Azure Key Vault (now actively used for the RSA
-signing key above), and a Container Apps environment (`env-minifast`) —
-reserved for the eventual cloud deployment described in the roadmap below.
+Deployed on Azure (resource group `rg-minifast`, region Southeast Asia) using
+Azure Container Registry, Azure Key Vault, and Azure Container Apps.
+
+Each service runs as its own Container App, built via `az acr build` (remote
+build/push, no local Docker required) from the multi-stage `Dockerfile` in
+each service directory:
+
+- `clearing-service` — external ingress (public entry point)
+- `account-enquiry-service` and `settlement-service` — internal ingress only,
+  reachable exclusively from other apps in the same Container Apps environment
+
+Each Container App uses a system-assigned managed identity: one for pulling
+images from ACR (`--registry-identity system`), and the same identity is
+granted the **Key Vault Crypto User** role (least-privilege — sign/verify
+only) so `clearing-service` and `account-enquiry-service` can reach Key Vault
+in production without any credentials baked into the image — `DefaultAzureCredential`
+resolves to the managed identity automatically when running in Azure, the
+same code path used locally with `az login`.
 
 ## Tech stack
 
@@ -150,8 +164,8 @@ for Prometheus to have anything to scrape.
 ## Roadmap
 
 - [ ] Roll out SAST (SpotBugs + FindSecBugs) to `clearing-service` and `settlement-service`
-- [ ] Deploy to Azure Container Apps using the provisioned infrastructure
 - [ ] Custom domain
+- [ ] Ship observability (Prometheus + Grafana) to the Azure deployment, not just local
 
 ## Disclaimer
 
