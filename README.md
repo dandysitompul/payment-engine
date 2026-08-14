@@ -80,8 +80,8 @@ proof of concept. Findings fixed:
   (they flag standard `@RestController` classes, not actual bugs).
 
 Result: 0 findings, clean `spotbugs:check` build. Rolling this out to
-`clearing-service` and `settlement-service` is a deliberate, documented gap —
-tracked as future work (see Roadmap) rather than silently left out.
+`clearing-service` and `settlement-service` is a deliberate, scoped-down
+decision (time-boxed effort) rather than an oversight.
 
 ### 5. Message signing — RSA via Azure Key Vault
 Beyond JWT (which proves *who* is calling), fund-moving requests are also
@@ -188,8 +188,6 @@ for Prometheus to have anything to scrape.
 
 ## Roadmap
 
-- [ ] Roll out SAST (SpotBugs + FindSecBugs) to `clearing-service` and `settlement-service`
-- [ ] Custom domain
 - [ ] Ship observability (Prometheus + Grafana) to the Azure deployment, not just local
 
 ## Disclaimer
