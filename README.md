@@ -32,15 +32,29 @@ clearing-service ──(JWT + RS256 signature)──▶ account-enquiry-service 
 
 ## Security
 
-### 1. Authentication & authorization — JWT + RBAC
+A summary of the controls implemented, roughly in the order they were built:
+
+| # | Control | Tool / mechanism |
+|---|---|---|
+| 1 | Secrets management | Environment variables, never hardcoded |
+| 2 | Authentication & authorization | JWT (HS256) + RBAC |
+| 3 | Software Composition Analysis (SCA) | Trivy |
+| 4 | Static Application Security Testing (SAST) | SpotBugs + FindSecBugs |
+| 5 | Message integrity / non-repudiation | RSA signing via Azure Key Vault |
+| 6 | Least-privilege identity in production | Managed Identity + scoped RBAC role |
+| 7 | Network segmentation | Internal-only ingress for non-public services |
+| 8 | Secret hygiene in source control | Env-var indirection + git history cleanup |
+
+### 1. Secrets management
+All credentials (JWT secret, Key Vault key identifier, service URLs) are
+supplied through environment variables / Spring config placeholders — never
+committed to source.
+
+### 2. Authentication & authorization — JWT + RBAC
 Every inter-service call carries a short-lived (5 min) HS256 JWT with a `role`
 claim. `account-enquiry-service` enforces that only callers presenting the
 `clearing-service` role may debit or credit an account. The signing secret is
-injected via the `JWT_SECRET` environment variable — never hardcoded.
-
-### 2. Secrets management
-All credentials (JWT secret, service URLs) are supplied through environment
-variables / Spring config, not committed to source.
+injected via the `JWT_SECRET` environment variable.
 
 ### 3. Software Composition Analysis (SCA) — Trivy
 All three services are scanned with [Trivy](https://trivy.dev) against their
@@ -66,8 +80,8 @@ proof of concept. Findings fixed:
   (they flag standard `@RestController` classes, not actual bugs).
 
 Result: 0 findings, clean `spotbugs:check` build. Rolling this out to
-`clearing-service` and `settlement-service` is tracked as future work (see
-Roadmap).
+`clearing-service` and `settlement-service` is a deliberate, documented gap —
+tracked as future work (see Roadmap) rather than silently left out.
 
 ### 5. Message signing — RSA via Azure Key Vault
 Beyond JWT (which proves *who* is calling), fund-moving requests are also
@@ -80,12 +94,34 @@ signed end-to-end for message integrity:
   result as an `X-Signature` header.
 - `account-enquiry-service` independently asks Key Vault to verify that
   signature before processing a debit or credit.
-- Authentication to Key Vault uses `DefaultAzureCredential` (Azure CLI login
-  for local development; a managed identity would replace this in a real
-  deployment).
 
 This means a request must satisfy **two independent checks** — a valid JWT
 *and* a valid cryptographic signature — before any balance changes.
+
+### 6. Least-privilege identity in production
+Locally, Key Vault access uses `DefaultAzureCredential` backed by an `az login`
+session. In the deployed environment, each Container App instead uses a
+**system-assigned managed identity** — no credentials are baked into the image
+or passed as secrets. That identity is granted only the **Key Vault Crypto
+User** role (sign/verify — not manage or delete) scoped to the vault, and a
+separate identity is used purely to pull images from ACR
+(`--registry-identity system`). `DefaultAzureCredential` resolves to the
+managed identity automatically in Azure, so no code change was needed between
+local and cloud.
+
+### 7. Network segmentation
+Of the three deployed services, only `clearing-service` has external ingress
+(it's the public entry point, `POST /transfer`). `account-enquiry-service` and
+`settlement-service` — the two that hold balance and ledger data — are
+deployed with **internal-only ingress**, reachable exclusively from other apps
+inside the same Container Apps environment, not from the public internet.
+
+### 8. Secret hygiene in source control
+The Key Vault key identifier URL was briefly hardcoded in `application.properties`
+and pushed to the public GitHub repo. It was moved behind an environment
+variable (`KEYVAULT_SIGNING_KEY_ID`), and the git history was rewritten
+(orphan branch + force-push) to remove the exposed value from prior commits
+rather than just fixing it going forward.
 
 ## Infrastructure & deployment
 
@@ -94,19 +130,8 @@ Azure Container Registry, Azure Key Vault, and Azure Container Apps.
 
 Each service runs as its own Container App, built via `az acr build` (remote
 build/push, no local Docker required) from the multi-stage `Dockerfile` in
-each service directory:
-
-- `clearing-service` — external ingress (public entry point)
-- `account-enquiry-service` and `settlement-service` — internal ingress only,
-  reachable exclusively from other apps in the same Container Apps environment
-
-Each Container App uses a system-assigned managed identity: one for pulling
-images from ACR (`--registry-identity system`), and the same identity is
-granted the **Key Vault Crypto User** role (least-privilege — sign/verify
-only) so `clearing-service` and `account-enquiry-service` can reach Key Vault
-in production without any credentials baked into the image — `DefaultAzureCredential`
-resolves to the managed identity automatically when running in Azure, the
-same code path used locally with `az login`.
+each service directory. See [Security §6](#6-least-privilege-identity-in-production)
+and [§7](#7-network-segmentation) above for the identity and ingress model.
 
 ## Tech stack
 
