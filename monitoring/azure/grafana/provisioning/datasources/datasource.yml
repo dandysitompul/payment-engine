@@ -1,0 +1,9 @@
+apiVersion: 1
+
+datasources:
+  - name: Prometheus
+    type: prometheus
+    access: proxy
+    url: https://prometheus.internal.icyflower-e565e80d.southeastasia.azurecontainerapps.io
+    isDefault: true
+    editable: true

@@ -169,26 +169,35 @@ curl -X POST "http://localhost:8081/transfer?fromAccount=A001&toAccount=A002&amo
 ## Observability
 
 Each service exposes Micrometer/Prometheus metrics via Spring Boot Actuator at
-`/actuator/prometheus`. A local Prometheus + Grafana stack is provided under
-`monitoring/`:
+`/actuator/prometheus`. Prometheus + Grafana are available in two flavors:
+
+**Local** (`monitoring/`) — for development, using docker-compose with volume-mounted config:
 
 ```bash
 cd monitoring
 docker compose up -d
 ```
 
-- Prometheus: http://localhost:9090 (scrapes all three services every 5s via
-  `host.docker.internal`)
-- Grafana: http://localhost:3000 (login `admin` / `admin`) — a "Payment Engine
-  — Overview" dashboard is auto-provisioned with request rate, p95 latency,
-  JVM heap usage, and 5xx error rate per service.
+- Prometheus: http://localhost:9090 (scrapes all three local services every 5s
+  via `host.docker.internal`)
+- Grafana: http://localhost:3000 (login `admin` / `admin`)
 
-The three Spring Boot services must already be running locally (see above)
-for Prometheus to have anything to scrape.
+**Azure** (`monitoring/azure/`) — deployed as two more Container Apps
+(`prometheus`, `grafana`) in `env-minifast`, built the same way as the three
+application services (`az acr build`, since Container Apps doesn't support
+mounting local config files — the scrape config and Grafana provisioning are
+baked into custom images instead). Prometheus scrapes the deployed services'
+public/internal FQDNs over HTTPS; Grafana has external ingress so the
+dashboard is reachable from a browser, protected by an admin password stored
+as a Container Apps secret (not the local `admin`/`admin` default).
+
+Both flavors auto-provision the same "Payment Engine — Overview" dashboard:
+request rate, p95 latency, JVM heap usage, and 5xx error rate per service.
 
 ## Roadmap
 
-- [ ] Ship observability (Prometheus + Grafana) to the Azure deployment, not just local
+Nothing outstanding right now beyond the intentionally-scoped-down items
+noted inline above (SAST rollout to all services, custom domain).
 
 ## Disclaimer
 
